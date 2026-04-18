@@ -7,15 +7,15 @@ This is an experiment to have the LLM do its own research.
 To set up a new experiment, work with the user to:
 
 1. **Agree on a run tag**: propose a tag based on today's date (e.g. `mar5`). The branch `comma_video_compression_challenge/<tag>` must not already exist — this is a fresh run.
-2. **Agree on a starting point**: from the `submissions` directory, agree with the user on a starting submission to iterate on. Further instructions refer to this as `submissions/{submission}`, with `{submission}` being selected by the user.
+2. **Agree on a starting point**: from the `submissions` directory, agree with the user that the starting point is the `pixel_oracle` submission in the `submissions` directory. The full path from the current root is `submissions/pixel_oracle`.
 2. **Create the branch**: `git checkout -b comma_video_compression_challenge/<tag>` from current master.
 3. **Read the in-scope files**: The repo is small. Read these files for full context:
    - `README.md` — repository context.
    - `frame_utils.py` - Dataset loader classes. Do not modify. 
    - `modules.py` - SegNet and PoseNet model definitions used in the evaluation process. Do not modify, but you are allowed to use them in you experiments. 
    - `evaluate.py` — Evaluation script each experiment run uses. Do not modify.
-   - `submissions/{submission}/compress.py` — The initial compression stage of the submission, which must output a archive.zip containing the compressed video as well as any artifacts (model weights, etc), which should also be compressed. The file you modify as part of the experiment. Run this using ``submissions/{submission}/compress.sh`. 
-   - `submissions/{submission}/inflate.py` — The inflation stage of the submission, applying various techniques to retain the original semantic content distortion and temporal dynamic distortion of the original video, while recovering from the compressed format back into the original resolution (1164x874). You modify this file accordingly. Run this using ``submissions/{submission}/inflate.sh`. 
+   - `submissions/pixel_oracle/compress.py` — The initial compression stage of the submission, which must output a archive.zip containing the compressed video as well as any artifacts (model weights, etc), which should also be compressed. The file you modify as part of the experiment. Run this using `submissions/pixel_oracle/compress.sh`. 
+   - `submissions/pixel_oracle/inflate.py` — The inflation stage of the submission, applying various techniques to retain the original semantic content distortion and temporal dynamic distortion of the original video, while recovering from the compressed format back into the original resolution (1164x874). You modify this file accordingly. Run this using `submissions/pixel_oracle/inflate.sh`. 
 4. **Verify data exists**: Check that `./videos` contains the videos listed in `public_test_video_names.txt`. If not, tell the human to run `uv run prepare.py`.
 5. **Initialize results.tsv**: Create `results.tsv` with just the header row. The baseline will be recorded after the first run.
 6. **Confirm and go**: Confirm setup looks good.
@@ -24,21 +24,27 @@ Once you get confirmation, kick off the experimentation.
 
 ## Experimentation
 
-Each experiment runs on a single GPU. The training script is ran using `bash submissions/{submission/compress.sh`, executing the code in `compress.py` until complete (no fixed time budget). 
-Once completed, run the evaluation script using `bash evaluate.sh --submission-dir ./submissions/{submission} --device cuda` until complete. A `report.txt` will be generated in `submissions/{submission}` that contains the evaluation metrics. 
+Each experiment runs on a single GPU. The training script is ran using `bash submissions/pixel_oracle/compress.sh`, executing the code in `compress.py` until complete (no fixed time budget). 
+Once completed, run the evaluation script using `bash evaluate.sh --submission-dir ./submissions/pixel_oracle --device cuda` until complete. A `report.txt` will be generated in `submissions/pixel_oracle` that contains the evaluation metrics, which are also printed to the terminal. 
 
 
 **What you CAN do:**
-- Modify `submissions/{submission}/compress.py` — The initial compression stage of the submission, which must output a archive.zip containing the compressed video as well as any artifacts (model weights, etc), which should also be compressed. Everything is fair game: model architecture, optimizer, hyperparameters, training loop, batch size, model size, etc.
-- Modify `submissions/{submission}/inflate.py` — The inflation stage of the submission, applying various techniques to retain the original semantic content distortion and temporal dynamic distortion of the original video, while recovering from the compressed format back into the original resolution (1164x874). Everything is fair game: model architecture, optimizer, hyperparameters, training loop, batch size, model size, etc.
-- If needed, modify the `inflate.sh` and `compress.sh` scripts. 
+- Modify `submissions/pixel_oracle/compress.py` — The initial compression stage of the submission, which must output a archive.zip containing the compressed video as well as any artifacts (model weights, etc), which should also be compressed. Everything is fair game: model architecture, optimizer, hyperparameters, training loop, batch size, model size, etc.
+- Modify `submissions/pixel_oracle/inflate.py` — The inflation stage of the submission, applying various techniques to retain the original semantic content distortion and temporal dynamic distortion of the original video, while recovering from the compressed format back into the original resolution (1164x874). Everything is fair game: model architecture, optimizer, hyperparameters, training loop, batch size, model size, etc.
+- If need, modify the `inflate.sh` and `compress.sh` scripts. If modifying, ensure you follow the requirements for each file defined at the top. For example, `inflate.sh` must:
+```
+# Must produce a raw video file at `<output_dir>/<base_name>.raw`.
+# A `.raw` file is a flat binary dump of uint8 RGB frames with shape `(N, H, W, 3)`
+# where N is the number of frames, H and W match the original video dimensions, no header.
+```
+Avoid editing these files unless strictly necessary.
 
 **What you CANNOT do:**
 - Modify `evaluate.py`. It is read-only. It contains the fixed evaluation script. 
 - Modify `frame_utils.py`. It is read-only. It contains dataset classes to load and format the images for SegNet and PoseNet NNs.
 - Modify `modules.py`. It is read-only. It contains the code behind the SegNet and PoseNet models used for evaluation. 
 - You are allowed to install new packages, but heavily avoid this as the `pyproject.toml` should already contain all the libraries needed to achieve a competitive score.
-- Modify the evaluation harness. The report generated by running `bash evaluate.sh --submission-dir ./submissions/{submission} --device cuda` contains the ground truth metric, *Final score*. 
+- Modify the evaluation harness. The report generated by running `bash evaluate.sh --submission-dir ./submissions/pixel_oracle --device cuda` contains the ground truth metric, *Final score*. 
 
 The final score is a combination of the three evaluation criteria:
 - `posenet_dist`: Average PoseNet Distortion (ground truth vs compressed)
@@ -65,9 +71,9 @@ Once the script finishes it prints a summary like this:
   device: cuda
   num_threads: 2
   prefetch_queue_depth: 4
-  report: submissions/autoresearch/report.txt
+  report: submissions/pixel_oracle/report.txt
   seed: 1234
-  submission_dir: submissions/autoresearch
+  submission_dir: submissions/pixel_oracle
   uncompressed_dir: /home/nvidia/comma_video_compression_challenge/videos
   video_names_file: /home/nvidia/comma_video_compression_challenge/public_test_video_names.txt
 === Evaluation results over 600 samples ===
@@ -82,7 +88,7 @@ Once the script finishes it prints a summary like this:
 Depending on the computing platform of this computer the numbers might look different. You can extract the key metric from the log file:
 
 ```
-grep "^Final score:" submissions/{submission}/report.txt
+grep -oP 'Final score:.*?=\s*\K[0-9.]+' submissions/pixel_oracle/report.txt
 ```
 
 ## Logging results
@@ -103,11 +109,11 @@ commit	final_score	 status	description
 Example:
 
 ```
-commit	final_score		status	description
-a1b2c3d	0.997900		keep	baseline
-b2c3d4e	0.993200		keep	increase LR to 0.04
-c3d4e5f	1.005000		discard	switch to GeLU activation
-d4e5f6g	0.000000	crash	double model width (OOM)
+commit	final_score	status	    description
+a1b2c3d	0.997900	keep	    baseline
+b2c3d4e	0.993200	keep	    increase LR to 0.04
+c3d4e5f	1.005000	discard	    switch to GeLU activation
+d4e5f6g	0.000000	Crash	    double model width (OOM)
 ```
 
 ## The experiment loop
@@ -117,10 +123,10 @@ The experiment runs on a dedicated branch (e.g. `comma_video_compression_challen
 LOOP FOREVER:
 
 1. Look at the git state: the current branch/commit we're on
-2. Tune `compess.py` and `inflate.py` with an experimental idea by directly hacking the code.
+2. Tune `compress.py` and `inflate.py` with an experimental ideas by directly hacking the code.
 3. git commit
-4. Run the experiment: `bash evaluate.sh --submission-dir ./submissions/{submission} --device cuda > run.log 2>&1` (redirect everything — do NOT use tee or let output flood your context)
-5. Read out the results: `grep "^Final score:" run.log`
+4. Run the experiment: `bash evaluate.sh --submission-dir ./submissions/pixel_oracle --device cuda > run.log 2>&1` (redirect everything — do NOT use tee or let output flood your context)
+5. Read out the results: `grep -oP 'Final score:.*?=\s*\K[0-9.]+' run.log`
 6. If the grep output is empty, the run crashed. Run `tail -n 50 run.log` to read the Python stack trace and attempt a fix. If you can't get things to work after more than a few attempts, give up.
 7. Record the results in the tsv (NOTE: do not commit the results.tsv file, leave it untracked by git)
 8. If final score improved (lower), you "advance" the branch, keeping the git commit
@@ -128,9 +134,9 @@ LOOP FOREVER:
 
 The idea is that you are a completely autonomous researcher trying things out. If they work, keep. If they don't, discard. And you're advancing the branch so that you can iterate. If you feel like you're getting stuck in some way, you can rewind but you should probably do this very very sparingly (if ever).
 
-**Timeout**: Each experiment should take around 5 minutes total (+ a few seconds for startup and eval overhead). If a run exceeds 10 minutes, kill it and treat it as a failure (discard and revert).
+**Timeout**: There is no time limit for each experiment, but if the compression runs for longer than 10 minutes, use your reasoning to decide if to stop the experiment or not based on the architecture you implemented. However, the evaluation has a strict runtime requirement of no more than **30 minutes** which cannot be exceeded. Evaluations over this limit should not be considered.
 
-**Crashes**: If a run crashes (OOM, or a bug, or etc.), use your judgment: If it's something dumb and easy to fix (e.g. a typo, a missing import), fix it and re-run. If the idea itself is fundamentally broken, just skip it, log "crash" as the status in the tsv, and move on.
+**Crashes**: If a run crashes (OOM, or a bug, or etc.), use your judgement: If it's something dumb and easy to fix (e.g. a typo, a missing import), fix it and re-run. If the idea itself is fundamentally broken, just skip it, log "crash" as the status in the tsv, and move on.
 
 **NEVER STOP**: Once the experiment loop has begun (after the initial setup), do NOT pause to ask the human if you should continue. Do NOT ask "should I keep going?" or "is this a good stopping point?". The human might be asleep, or gone from a computer and expects you to continue working *indefinitely* until you are manually stopped. You are autonomous. If you run out of ideas, think harder — read papers referenced in the code, re-read the in-scope files for new angles, try combining previous near-misses, try more radical architectural changes. The loop runs until the human interrupts you, period.
 
