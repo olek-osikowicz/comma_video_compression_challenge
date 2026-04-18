@@ -6,13 +6,17 @@ This is an experiment to have the LLM do its own research.
 
 To set up a new experiment, work with the user to:
 
-1. **Agree on a run tag**: propose a tag based on today's date (e.g. `mar5`). The branch `autoresearch/<tag>` must not already exist — this is a fresh run.
-2. **Create the branch**: `git checkout -b autoresearch/<tag>` from current master.
+1. **Agree on a run tag**: propose a tag based on today's date (e.g. `mar5`). The branch `comma_video_compression_challenge/<tag>` must not already exist — this is a fresh run.
+2. **Agree on a starting point**: from the `submissions` directory, agree with the user on a starting submission to iterate on. Further instructions refer to this as `submissions/{submission}`, with `{submission}` being selected by the user.
+2. **Create the branch**: `git checkout -b comma_video_compression_challenge/<tag>` from current master.
 3. **Read the in-scope files**: The repo is small. Read these files for full context:
    - `README.md` — repository context.
-   - `prepare.py` — fixed constants, data prep, tokenizer, dataloader, evaluation. Do not modify.
-   - `train.py` — the file you modify. Model architecture, optimizer, training loop.
-4. **Verify data exists**: Check that `~/.cache/autoresearch/` contains data shards and a tokenizer. If not, tell the human to run `uv run prepare.py`.
+   - `frame_utils.py` - Dataset loader classes. Do not modify. 
+   - `modules.py` - SegNet and PoseNet model definitions used in the evaluation process. Do not modify, but you are allowed to use them in you experiments. 
+   - `evaluate.py` — Evaluation script each experiment run uses. Do not modify.
+   - `submissions/{submission}/compress.py` — The initial compression stage of the submission, which must output a archive.zip containing the compressed video as well as any artifacts (model weights, etc), which should also be compressed. The file you modify as part of the experiment. Run this using ``submissions/{submission}/compress.sh`. 
+   - `submissions/{submission}/inflate.py` — The inflation stage of the submission, applying various techniques to retain the original semantic content distortion and temporal dynamic distortion of the original video, while recovering from the compressed format back into the original resolution (1164x874). You modify this file accordingly. Run this using ``submissions/{submission}/inflate.sh`. 
+4. **Verify data exists**: Check that `./videos` contains the videos listed in `public_test_video_names.txt`. If not, tell the human to run `uv run prepare.py`.
 5. **Initialize results.tsv**: Create `results.tsv` with just the header row. The baseline will be recorded after the first run.
 6. **Confirm and go**: Confirm setup looks good.
 
@@ -20,21 +24,34 @@ Once you get confirmation, kick off the experimentation.
 
 ## Experimentation
 
-Each experiment runs on a single GPU. The training script runs for a **fixed time budget of 5 minutes** (wall clock training time, excluding startup/compilation). You launch it simply as: `uv run train.py`.
+Each experiment runs on a single GPU. The training script is ran using `bash submissions/{submission/compress.sh`, executing the code in `compress.py` until complete (no fixed time budget). 
+Once completed, run the evaluation script using `bash evaluate.sh --submission-dir ./submissions/{submission} --device cuda` until complete. A `report.txt` will be generated in `submissions/{submission}` that contains the evaluation metrics. 
+
 
 **What you CAN do:**
-- Modify `train.py` — this is the only file you edit. Everything is fair game: model architecture, optimizer, hyperparameters, training loop, batch size, model size, etc.
+- Modify `submissions/{submission}/compress.py` — The initial compression stage of the submission, which must output a archive.zip containing the compressed video as well as any artifacts (model weights, etc), which should also be compressed. Everything is fair game: model architecture, optimizer, hyperparameters, training loop, batch size, model size, etc.
+- Modify `submissions/{submission}/inflate.py` — The inflation stage of the submission, applying various techniques to retain the original semantic content distortion and temporal dynamic distortion of the original video, while recovering from the compressed format back into the original resolution (1164x874). Everything is fair game: model architecture, optimizer, hyperparameters, training loop, batch size, model size, etc.
+- If needed, modify the `inflate.sh` and `compress.sh` scripts. 
 
 **What you CANNOT do:**
-- Modify `prepare.py`. It is read-only. It contains the fixed evaluation, data loading, tokenizer, and training constants (time budget, sequence length, etc).
-- Install new packages or add dependencies. You can only use what's already in `pyproject.toml`.
-- Modify the evaluation harness. The `evaluate_bpb` function in `prepare.py` is the ground truth metric.
+- Modify `evaluate.py`. It is read-only. It contains the fixed evaluation script. 
+- Modify `frame_utils.py`. It is read-only. It contains dataset classes to load and format the images for SegNet and PoseNet NNs.
+- Modify `modules.py`. It is read-only. It contains the code behind the SegNet and PoseNet models used for evaluation. 
+- You are allowed to install new packages, but heavily avoid this as the `pyproject.toml` should already contain all the libraries needed to achieve a competitive score.
+- Modify the evaluation harness. The report generated by running `bash evaluate.sh --submission-dir ./submissions/{submission} --device cuda` contains the ground truth metric, *Final score*. 
 
-**The goal is simple: get the lowest val_bpb.** Since the time budget is fixed, you don't need to worry about training time — it's always 5 minutes. Everything is fair game: change the architecture, the optimizer, the hyperparameters, the batch size, the model size. The only constraint is that the code runs without crashing and finishes within the time budget.
+The final score is a combination of the three evaluation criteria:
+- `posenet_dist`: Average PoseNet Distortion (ground truth vs compressed)
+- `segnet_dist`: Average SegNet Distortion (ground truth vs compressed)
+- `rate`: Compression Ratio (compressed size / ground truth size)
+The following formula is used for the calculation:
+$$
+\textit{Final score:} 100 * \textit{segnet_dist} + \sqrt{(10 * \textit{posenet_dist})} + 25 * \textit{rate}
+$$
 
-**VRAM** is a soft constraint. Some increase is acceptable for meaningful val_bpb gains, but it should not blow up dramatically.
+**The goal is simple: get the lowest final score.** You don't need to worry about training time, as long as the evaluation takes less than 30 minutes to execute. Everything is fair game: change the architecture, the optimizer, the hyperparameters, the batch size, the model size. The only constraint is that the code runs without crashing and finishes within the time budget.
 
-**Simplicity criterion**: All else being equal, simpler is better. A small improvement that adds ugly complexity is not worth it. Conversely, removing something and getting equal or better results is a great outcome — that's a simplification win. When evaluating whether to keep a change, weigh the complexity cost against the improvement magnitude. A 0.001 val_bpb improvement that adds 20 lines of hacky code? Probably not worth it. A 0.001 val_bpb improvement from deleting code? Definitely keep. An improvement of ~0 but much simpler code? Keep.
+**Simplicity criterion**: All else being equal, simpler is better. A small improvement that adds ugly complexity is not worth it. Conversely, removing something and getting equal or better results is a great outcome — that's a simplification win. When evaluating whether to keep a change, weigh the complexity cost against the improvement magnitude. A 0.001 final score improvement that adds 20 lines of hacky code? Probably not worth it. A 0.001 final score improvement from deleting code? Definitely keep. An improvement of ~0 but much simpler code? Keep.
 
 **The first run**: Your very first run should always be to establish the baseline, so you will run the training script as is.
 
@@ -43,22 +60,29 @@ Each experiment runs on a single GPU. The training script runs for a **fixed tim
 Once the script finishes it prints a summary like this:
 
 ```
----
-val_bpb:          0.997900
-training_seconds: 300.1
-total_seconds:    325.9
-peak_vram_mb:     45060.2
-mfu_percent:      39.80
-total_tokens_M:   499.6
-num_steps:        953
-num_params_M:     50.3
-depth:            8
+=== Evaluation config ===
+  batch_size: 16
+  device: cuda
+  num_threads: 2
+  prefetch_queue_depth: 4
+  report: submissions/autoresearch/report.txt
+  seed: 1234
+  submission_dir: submissions/autoresearch
+  uncompressed_dir: /home/nvidia/comma_video_compression_challenge/videos
+  video_names_file: /home/nvidia/comma_video_compression_challenge/public_test_video_names.txt
+=== Evaluation results over 600 samples ===
+  Average PoseNet Distortion: 0.37998602
+  Average SegNet Distortion: 0.00946197
+  Submission file size: 2,244,900 bytes
+  Original uncompressed size: 37,545,489 bytes
+  Compression Rate: 0.05979147
+  Final score: 100segnet_dist + √(10posenet_dist) + 25*rate = 4.39
 ```
 
-Note that the script is configured to always stop after 5 minutes, so depending on the computing platform of this computer the numbers might look different. You can extract the key metric from the log file:
+Depending on the computing platform of this computer the numbers might look different. You can extract the key metric from the log file:
 
 ```
-grep "^val_bpb:" run.log
+grep "^Final score:" submissions/{submission}/report.txt
 ```
 
 ## Logging results
@@ -68,44 +92,43 @@ When an experiment is done, log it to `results.tsv` (tab-separated, NOT comma-se
 The TSV has a header row and 5 columns:
 
 ```
-commit	val_bpb	memory_gb	status	description
+commit	final_score	 status	description
 ```
 
 1. git commit hash (short, 7 chars)
-2. val_bpb achieved (e.g. 1.234567) — use 0.000000 for crashes
-3. peak memory in GB, round to .1f (e.g. 12.3 — divide peak_vram_mb by 1024) — use 0.0 for crashes
-4. status: `keep`, `discard`, or `crash`
-5. short text description of what this experiment tried
+2. final_score achieved (e.g. 4.39) — use 0.000000 for crashes
+3. status: `keep`, `discard`, or `crash`
+4. short text description of what this experiment tried
 
 Example:
 
 ```
-commit	val_bpb	memory_gb	status	description
-a1b2c3d	0.997900	44.0	keep	baseline
-b2c3d4e	0.993200	44.2	keep	increase LR to 0.04
-c3d4e5f	1.005000	44.0	discard	switch to GeLU activation
-d4e5f6g	0.000000	0.0	crash	double model width (OOM)
+commit	final_score		status	description
+a1b2c3d	0.997900		keep	baseline
+b2c3d4e	0.993200		keep	increase LR to 0.04
+c3d4e5f	1.005000		discard	switch to GeLU activation
+d4e5f6g	0.000000	crash	double model width (OOM)
 ```
 
 ## The experiment loop
 
-The experiment runs on a dedicated branch (e.g. `autoresearch/mar5` or `autoresearch/mar5-gpu0`).
+The experiment runs on a dedicated branch (e.g. `comma_video_compression_challenge/mar5` or `comma_video_compression_challenge/mar5-gpu0`).
 
 LOOP FOREVER:
 
 1. Look at the git state: the current branch/commit we're on
-2. Tune `train.py` with an experimental idea by directly hacking the code.
+2. Tune `compess.py` and `inflate.py` with an experimental idea by directly hacking the code.
 3. git commit
-4. Run the experiment: `uv run train.py > run.log 2>&1` (redirect everything — do NOT use tee or let output flood your context)
-5. Read out the results: `grep "^val_bpb:\|^peak_vram_mb:" run.log`
+4. Run the experiment: `bash evaluate.sh --submission-dir ./submissions/{submission} --device cuda > run.log 2>&1` (redirect everything — do NOT use tee or let output flood your context)
+5. Read out the results: `grep "^Final score:" run.log`
 6. If the grep output is empty, the run crashed. Run `tail -n 50 run.log` to read the Python stack trace and attempt a fix. If you can't get things to work after more than a few attempts, give up.
 7. Record the results in the tsv (NOTE: do not commit the results.tsv file, leave it untracked by git)
-8. If val_bpb improved (lower), you "advance" the branch, keeping the git commit
-9. If val_bpb is equal or worse, you git reset back to where you started
+8. If final score improved (lower), you "advance" the branch, keeping the git commit
+9. If final score is equal or worse, you git reset back to where you started
 
 The idea is that you are a completely autonomous researcher trying things out. If they work, keep. If they don't, discard. And you're advancing the branch so that you can iterate. If you feel like you're getting stuck in some way, you can rewind but you should probably do this very very sparingly (if ever).
 
-**Timeout**: Each experiment should take ~5 minutes total (+ a few seconds for startup and eval overhead). If a run exceeds 10 minutes, kill it and treat it as a failure (discard and revert).
+**Timeout**: Each experiment should take around 5 minutes total (+ a few seconds for startup and eval overhead). If a run exceeds 10 minutes, kill it and treat it as a failure (discard and revert).
 
 **Crashes**: If a run crashes (OOM, or a bug, or etc.), use your judgment: If it's something dumb and easy to fix (e.g. a typo, a missing import), fix it and re-run. If the idea itself is fundamentally broken, just skip it, log "crash" as the status in the tsv, and move on.
 
