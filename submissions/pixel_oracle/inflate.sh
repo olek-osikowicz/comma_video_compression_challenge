@@ -29,6 +29,6 @@ python "$HERE/inflate.py" \
   --lr 2.5 \
   --batch-size 4 \
   --seg-weight 350.0 \
-  --pose-weight 0.03
+  --pose-weight 0.05
 
 echo "=== Inflation complete ==="

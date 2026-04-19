@@ -141,7 +141,7 @@ def main():
     parser.add_argument('--lr', type=float, default=2.5)
     parser.add_argument('--batch-size', type=int, default=4)
     parser.add_argument('--seg-weight', type=float, default=350.0)
-    parser.add_argument('--pose-weight', type=float, default=0.03)
+    parser.add_argument('--pose-weight', type=float, default=0.05)
     args = parser.parse_args()
 
     os.makedirs(args.output_dir, exist_ok=True)
