@@ -1,2 +1,5 @@
-66c8020	0.510000	keep	best config with bzip2 (score 0.51)
-56c3dec	0.500000	keep	final best config (score 0.50)
+commit	final_score	status	description
+ce5a0f2	0.810000	keep	baseline
+66c8020	0.510000	keep	bzip2 compression (score 0.51)
+56c3dec	0.500000	keep	segnet 350 weight (score 0.50)
+f6b0633	0.500000	keep	segnet 350 tiny pose (score 0.50)
