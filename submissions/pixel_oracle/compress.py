@@ -123,8 +123,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--video', default=os.path.join(ROOT, 'videos', '0.mkv'))
     parser.add_argument('--output-dir', default=os.path.join(HERE, 'archive_contents'))
-    parser.add_argument('--scale', type=float, default=0.30)
-    parser.add_argument('--crf', type=int, default=45)
+    parser.add_argument('--scale', type=float, default=0.20)
+    parser.add_argument('--crf', type=int, default=60)
     parser.add_argument('--device', default='cuda' if torch.cuda.is_available() else 'cpu')
     args = parser.parse_args()
 
@@ -161,7 +161,7 @@ def main():
     # Create archive.zip
     import zipfile
     archive_path = os.path.join(HERE, 'archive.zip')
-    with zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_STORED) as zf:
+    with zipfile.ZipFile(archive_path, 'w', compression=zipfile.ZIP_BZIP2) as zf:
         for fname in os.listdir(args.output_dir):
             fpath = os.path.join(args.output_dir, fname)
             zf.write(fpath, fname)

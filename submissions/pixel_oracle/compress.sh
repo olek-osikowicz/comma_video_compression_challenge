@@ -15,8 +15,8 @@ cd "$ROOT"
 python "$HERE/compress.py" \
   --video "$VIDEO_DIR/0.mkv" \
   --output-dir "$HERE/archive_contents" \
-  --scale 0.35 \
-  --crf 50 \
+  --scale 0.20 \
+  --crf 60 \
   --device "$DEVICE"
 
 echo "=== Compression complete ==="

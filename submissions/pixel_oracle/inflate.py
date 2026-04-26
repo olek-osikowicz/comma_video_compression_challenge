@@ -77,7 +77,7 @@ def optimize_batch(init_384, class_targets, pose_targets, dn, device,
     # Phase 1: Fast optimization at model resolution (no round-trip)
     pixels = init_384.clone().detach().requires_grad_(True)
     p1_steps = n_steps // 2
-    optimizer = torch.optim.Adam([pixels], lr=lr)
+    optimizer = torch.optim.Adam([pixels], lr=lr, eps=1e-6)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=p1_steps, eta_min=lr * 0.1)
 
     for step in range(p1_steps):
@@ -98,7 +98,7 @@ def optimize_batch(init_384, class_targets, pose_targets, dn, device,
 
     # Phase 2: Refine with round-trip to match actual evaluation
     p2_steps = n_steps - p1_steps
-    optimizer2 = torch.optim.Adam([pixels], lr=lr * 0.3)
+    optimizer2 = torch.optim.Adam([pixels], lr=lr * 0.3, eps=1e-6)
     scheduler2 = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer2, T_max=p2_steps, eta_min=lr * 0.02)
 
     for step in range(p2_steps):
@@ -137,11 +137,11 @@ def main():
     parser.add_argument('output_dir')
     parser.add_argument('video_names_file')
     parser.add_argument('--device', default=None)
-    parser.add_argument('--n-steps', type=int, default=80)
-    parser.add_argument('--lr', type=float, default=1.0)
+    parser.add_argument('--n-steps', type=int, default=100)
+    parser.add_argument('--lr', type=float, default=2.5)
     parser.add_argument('--batch-size', type=int, default=4)
-    parser.add_argument('--seg-weight', type=float, default=10.0)
-    parser.add_argument('--pose-weight', type=float, default=3.0)
+    parser.add_argument('--seg-weight', type=float, default=700.0)
+    parser.add_argument('--pose-weight', type=float, default=0.08)
     args = parser.parse_args()
 
     os.makedirs(args.output_dir, exist_ok=True)
@@ -184,7 +184,7 @@ def main():
         init_frames = []
         for sf in seed_frames:
             x = sf.float().permute(2, 0, 1).unsqueeze(0).to(device)
-            x = F.interpolate(x, size=(mH, mW), mode='bicubic', align_corners=False).clamp(0, 255)
+            x = F.interpolate(x, size=(mH, mW), mode='bilinear', align_corners=False).clamp(0, 255)
             init_frames.append(x.squeeze(0))
         del seed_frames
 

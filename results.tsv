@@ -1,0 +1,5 @@
+commit	final_score	status	description
+ce5a0f2	0.810000	keep	baseline
+04f0669	0.500000	keep	segnet 350 (score 0.50)
+54d998c	0.500000	keep	logged segnet 350 (score 0.50)
+fc3db5e	0.500000	keep	segnet 700 pose 0.08 (score 0.50)

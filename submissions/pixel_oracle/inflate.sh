@@ -25,10 +25,10 @@ python "$HERE/inflate.py" \
   "$OUTPUT_DIR" \
   "$VIDEO_NAMES_FILE" \
   --device "$DEVICE" \
-  --n-steps 80 \
-  --lr 2.0 \
+  --n-steps 100 \
+  --lr 2.5 \
   --batch-size 4 \
-  --seg-weight 60.0 \
-  --pose-weight 2.0
+  --seg-weight 700.0 \
+  --pose-weight 0.08
 
 echo "=== Inflation complete ==="
