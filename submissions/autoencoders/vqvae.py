@@ -156,8 +156,24 @@ class VectorQuantizer(nn.Module):
     encoding_indices = torch.argmin(distances, dim=1).unsqueeze(1)
     quantized = self.embed(encoding_indices)
     quantized = rearrange(quantized, '(b s) c -> b s c', b=b, s=s, c=c).contiguous()
+
+    # --- FIX 1: THE VQ LOSS ---
+    # beta = 0.25 is standard. It forces the encoder to commit to the dictionary 
+    # and updates the dictionary embeddings to match the encoder.
+    beta = 0.25
+    vq_loss = torch.mean((quantized.detach() - inputs)**2) * beta + \
+                torch.mean((quantized - inputs.detach())**2)
+
+    # --- FIX 2: THE STRAIGHT-THROUGH ESTIMATOR ---
+    # This is the magic math. 
+    # Forward pass: inputs + quantized - inputs = quantized
+    # Backward pass: .detach() blocks gradients to `quantized`, passing them straight to `inputs`!
+    quantized = inputs + (quantized - inputs).detach()
+
     encoding_indices = rearrange(encoding_indices, '(b s) 1 -> b s', b=b, s=s)
-    return quantized, encoding_indices
+
+    # Now we return the continuous vectors AND the loss, not just indices
+    return quantized, encoding_indices, vq_loss
 
   # the decode function
   def decode(self, encoding_indices):
@@ -246,8 +262,12 @@ class Encoder(nn.Module):
     # run the encoder part of VQ
     h = self.quant_conv(h)
     h = rearrange(h, 'b c h w -> b (h w) c')
-    _, encoding_indices = self.quantize(h)
-    return encoding_indices
+    
+    # Grab the continuous vectors and the loss
+    quantized, encoding_indices, vq_loss = self.quantize(h)
+    
+    # Return the vectors and the loss for training!
+    return quantized, vq_loss
 
   def load_state_dict_from_url(self, url='https://huggingface.co/commaai/commavq-gpt2m/resolve/main/encoder_pytorch_model.bin', *args, **kwargs):
     state_dict = torch.hub.load_state_dict_from_url(url, map_location='cpu', weights_only=True)
@@ -299,10 +319,18 @@ class Decoder(nn.Module):
     self.norm_out = Normalize(block_in)
     self.conv_out = torch.nn.Conv2d(block_in, self.config.out_channels, kernel_size=3, stride=1, padding=1)
 
-  def forward(self, encoding_indices):
+  def forward(self, z, latent_shape=None, out_shape=None):
     # run the decoder part of VQ
-    z, _ = self.quantize.decode(encoding_indices)
-    z = rearrange(z, 'b (h w) c -> b c h w', w=self.config.quantized_resolution)
+    
+    # --- FIX 1: DYNAMIC RESHAPING ---
+    if latent_shape is not None:
+      latent_h, latent_w = latent_shape
+      z = rearrange(z, 'b (h w) c -> b c h w', h=latent_h, w=latent_w)
+    else:
+      # Fallback to the original assumption if no shape is provided
+      z = rearrange(z, 'b (h w) c -> b c h w', w=self.config.quantized_resolution)
+    # --------------------------------
+    
     z = self.post_quant_conv(z)
     self.last_z_shape = z.shape
 
@@ -329,6 +357,13 @@ class Decoder(nn.Module):
     h = self.norm_out(h)
     h = nonlinearity(h)
     h = self.conv_out(h)
+
+    # --- FIX 2: DYNAMIC OUTPUT INTERPOLATION ---
+    if out_shape is not None:
+      import torch.nn.functional as F
+      # If the convolutions lost edge pixels (e.g. on 874x1164), snap it exactly back to the original size
+      h = F.interpolate(h, size=out_shape, mode='bilinear', align_corners=False)
+    # -------------------------------------------
 
     # scale
     return ((h + 1.0) / 2.0) * 255.
